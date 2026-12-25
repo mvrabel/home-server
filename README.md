@@ -10,10 +10,9 @@ By the end of this guide, you'll have your own private cloud and media hub runni
 
 - **[Immich](https://immich.app/)** — Store, back up, and browse all your photos and videos, just like Google Photos.
 - **[Nextcloud](https://nextcloud.com/)** — Store, sync, and share all your files, just like Google Drive.
-- **\*arr Stack** (paired with **[Moonfin](https://moonfin.io/)** & **[Seerr](https://seerr.dev/)**) — Browse, request, download, and watch movies and TV series.
+- **\*arr Stack** ( with **[Moonfin](https://moonfin.io/)** as prefered client) — Browse, request, download, and watch movies and TV series.
 - **100% Local & Private** — Nothing is exposed to the public internet; everything is accessible only from your local network or remotely via **WireGuard VPN**.
-- **Clean HTTPS Domains** — All services are available on nice HTTPS domains (e.g. `immich.yourdomain.com`), but those domains resolve to your private IP, so no one outside your network can reach them.
-
+- **Clean HTTPS Domains** — All services are available on HTTPS domains (e.g. `immich.yourdomain.com`), but those domains resolve to your private IP (e.g. `192.168.0.123`), so no one outside your network can reach them.
 ---
 
 ## Hardware
@@ -29,3 +28,47 @@ By the end of this guide, you'll have your own private cloud and media hub runni
 | **SSDs** | 3× 256 GB M.2 NVMe | **1×** for the boot drive, **2×** for apps _(explained later in this guide)_. |
 | **HDDs** | 3× 9 TB HDD | For the quietest possible setup, look for **5400 RPM helium-filled [WD Red Plus](https://www.westerndigital.com/products/internal-drives/wd-red-plus-sata-hdd)** drives. |
 | **PCIe Adapter** | [AXAGON PCEM2-ND](https://www.axagon.eu/produkty/pcem2-nd) | Dual internal M.2 NVMe PCIe controller card (supports RAID). Needed because Mini-ITX boards lack extra x4 slots and usually don't support **PCIe bifurcation**—this card handles lane splitting on its own so both M.2 drives work in a single PCIe slot. |
+
+---
+
+## TrueNAS Apps
+
+| Name | Domain | Port | Description |
+| :--- | :--- | :--- | :--- |
+| **AdGuard Home** (`adguard-home`) | `adguard.nanohadi.com` | Web UI: `30004`, DNS: `53` (TCP/UDP) | Local DNS server that lets apps reach each other over HTTPS via their `*.nanohadi.com` domains (see note below). |
+| **Nginx Proxy Manager** (`nginx-proxy-manager`) | `nginx.nanohadi.com` | Web UI: `30020`, Proxy: `80` (HTTP), `443` (HTTPS) | Reverse proxy that routes each domain to its app's port and provides the HTTPS certificates. |
+| **WireGuard** (`wg-easy`) | `wireguard.nanohadi.com` | Web UI: `51821`, VPN: `51820` (UDP) | VPN for connecting to the home network from the internet. |
+| **Authentik** (`authentik`) | `authentik.nanohadi.com` | HTTP: `30140`, HTTPS: `30141` | Single sign-on (SSO) for apps; currently set up for only a few of them. |
+| **Nextcloud** (`nextcloud`) | `nextcloud.nanohadi.com` | `30027` | File storage. |
+| **Collabora** (`collabora`) | `collabora.nanohadi.com` | `30980` | Online office suite that makes opening and editing documents in Nextcloud work. |
+| **Immich** (`immich`) | `immich.nanohadi.com` | `30041` | Personal photos and videos. |
+| **Jellyfin** (`jellyfin`) | `jellyfin.nanohadi.com` | HTTP: `30013`, HTTPS: `30014` | Media server for watching movies and TV shows. |
+| **Navidrome** (`navidrome`) | `navidrome.nanohadi.com` | `30043` | Music player. |
+| **Seerr** (`seerr`) | `seerr.nanohadi.com` | `30357` | Browse and request movies and TV shows to download. |
+| **Radarr** (`radarr`) | `radarr.nanohadi.com` | `30025` | Searches for, downloads, and organizes movies. |
+| **Sonarr** (`sonarr`) | `sonarr.nanohadi.com` | `30113` | Searches for, downloads, and organizes TV series. |
+| **Lidarr** (`lidarr`) | `lidarr.nanohadi.com` | `30071` | Searches for, downloads, and organizes music. |
+| **Bazarr** (`bazarr`) | `bazarr.nanohadi.com` | `30046` | Automatically downloads subtitles for movies and TV shows from Radarr and Sonarr. |
+| **Prowlarr** (`prowlarr`) | `prowlarr.nanohadi.com` | `30050` | Manages the indexers that find where the movies, TV shows, and music are available to download. |
+| **Byparr** (`byparr`) | `byparr.nanohadi.com` | `30230` | Gets Prowlarr past Cloudflare and anti-bot checks on indexer sites. |
+| **SABnzbd** (`sabnzbd`) | `sabnzbd.nanohadi.com` | `30055` | Downloads content from Usenet. |
+
+> [!NOTE]
+> **Why AdGuard Home is needed:** Apps talk to each other through their HTTPS domains (e.g. Nextcloud ↔ Collabora, Seerr → Jellyfin), because the SSL certificate is only valid for `*.nanohadi.com`, not for `192.168.0.246:<port>`. For that to work, the domains must resolve to `192.168.0.246` from inside the apps' containers. The most likely reason it breaks without AdGuard is **DNS rebinding protection**: many routers and public DNS resolvers drop answers where a public domain points to a private IP (`192.168.x.x`). The domain then doesn't resolve, and the HTTPS connection fails. AdGuard Home answers these queries locally, so apps always find each other.
+
+### How Downloading a Movie or Show Works
+
+```mermaid
+flowchart TD
+    A["Browse movies and shows in Seerr"] --> B["Request a movie or show in Seerr"]
+    B --> C["Seerr sends the request to Radarr (movies) or Sonarr (TV shows)"]
+    C --> D["Radarr / Sonarr search for it using Prowlarr's indexers"]
+    D --> E["Radarr / Sonarr send the best release to SABnzbd"]
+    E --> F["SABnzbd downloads it"]
+    F --> G["Radarr / Sonarr rename it and move it into the media library"]
+    G --> H["Jellyfin scans the library and adds it"]
+    H --> I["Seerr checks Jellyfin regularly and marks the request as Available"]
+    I --> J["Watch it in Moonfin / Jellyfin"]
+```
+
+Music works the same way, but you add it in **Lidarr** instead of Seerr, and you listen to it in **Navidrome**.

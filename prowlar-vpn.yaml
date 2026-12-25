@@ -1,0 +1,220 @@
+configs:
+  permissions_actions_data:
+    content: >-
+      [{"read_only": false, "mount_path": "/mnt/permission/config",
+      "is_temporary": false, "identifier": "config", "recursive": false, "mode":
+      "check", "uid": 568, "gid": 568, "chmod": null}]
+services:
+  gluetun:
+    cap_add:
+      - NET_ADMIN
+    container_name: gluetun-prowlarr
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - VPN_SERVICE_PROVIDER=custom
+      - VPN_TYPE=wireguard
+      - TZ=Europe/Prague
+      - FIREWALL_OUTBOUND_SUBNETS=192.168.0.0/24
+      - DNS_UPSTREAM_RESOLVER_TYPE=plain
+      - DNS_UPSTREAM_PLAIN_ADDRESSES=10.64.0.1:53,1.1.1.1:53
+      - WIREGUARD_MTU=1280
+      - WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s
+      - >-
+        DNS_REBINDING_PROTECTION_EXEMPT_HOSTNAMES=byparr.nanohadi.com,qbittorrent.nanohadi.com
+    image: qmcgaw/gluetun:v3.41.0
+    ports:
+      - mode: ingress
+        protocol: tcp
+        published: 30052
+        target: 30052
+    restart: unless-stopped
+    volumes:
+      - bind:
+          create_host_path: False
+        read_only: True
+        source: /mnt/apps/prowlarr/wg-mullvad-prowlarr.conf
+        target: /gluetun/wireguard/wg0.conf
+        type: bind
+  permissions:
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    cap_drop:
+      - ALL
+    configs:
+      - mode: 320
+        source: permissions_actions_data
+        target: /script/actions.json
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1024M
+    entrypoint:
+      - python3
+      - /script/permissions.py
+    environment:
+      GID: '568'
+      GROUP_ID: '568'
+      NVIDIA_VISIBLE_DEVICES: void
+      PGID: '568'
+      PUID: '568'
+      TZ: Europe/Prague
+      UID: '568'
+      UMASK: '002'
+      UMASK_SET: '002'
+      USER_ID: '568'
+    group_add:
+      - 568
+    healthcheck:
+      disable: True
+    image: ixsystems/container-utils:1.0.2
+    network_mode: none
+    platform: linux/amd64
+    privileged: False
+    restart: on-failure:1
+    security_opt:
+      - no-new-privileges=true
+    stdin_open: False
+    tty: False
+    user: '0:0'
+    volumes:
+      - bind:
+          create_host_path: False
+          propagation: rprivate
+        read_only: False
+        source: /mnt/apps/prowlarr-vpn/config
+        target: /mnt/permission/config
+        type: bind
+  prowlarr:
+    cap_drop:
+      - ALL
+    depends_on:
+      gluetun:
+        condition: service_healthy
+      permissions:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4096M
+    environment:
+      ASPNETCORE_ALLOWEDHOSTS: '*'
+      GID: '568'
+      GROUP_ID: '568'
+      NVIDIA_VISIBLE_DEVICES: void
+      PGID: '568'
+      PROWLARR__APP__INSTANCENAME: Prowlarr
+      PROWLARR__SERVER__ALLOWEDHOSTS: 192.168.0.246,192.168.0.246:30052,localhost,127.0.0.1,*
+      PROWLARR__SERVER__BINDADDRESS: '*'
+      PROWLARR__SERVER__PORT: '30052'
+      PUID: '568'
+      TZ: Europe/Prague
+      UID: '568'
+      UMASK: '002'
+      UMASK_SET: '002'
+      USER_ID: '568'
+    group_add:
+      - 568
+    healthcheck:
+      interval: 30s
+      retries: 5
+      start_interval: 2s
+      start_period: 15s
+      test:
+        - CMD
+        - curl
+        - '--request'
+        - GET
+        - '--silent'
+        - '--output'
+        - /dev/null
+        - '--show-error'
+        - '--fail'
+        - http://127.0.0.1:30052/ping
+      timeout: 5s
+    image: ghcr.io/home-operations/prowlarr:2.6.5.5623
+    network_mode: service:gluetun
+    platform: linux/amd64
+    privileged: False
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges=true
+    stdin_open: False
+    tty: False
+    user: '568:568'
+    volumes:
+      - bind:
+          create_host_path: False
+          propagation: rprivate
+        read_only: False
+        source: /mnt/apps/prowlarr-vpn/config
+        target: /config
+        type: bind
+volumes: {}
+x-action-required: False
+x-notes: >
+  # Prowlarr
+
+
+  ## Security
+
+
+  **Read the following security precautions to ensure that you wish to continue
+  using this application.**
+
+
+  ---
+
+
+  ### Container: [prowlarr]
+
+
+  #### Running user/group(s)
+
+
+  - User: 568
+
+  - Group: 568
+
+  - Supplementary Groups: apps
+
+
+  ---
+
+
+  ### Container: [permissions]
+
+
+  **This container is short-lived.**
+
+
+  #### Running user/group(s)
+
+
+  - User: root
+
+  - Group: root
+
+  - Supplementary Groups: apps
+
+
+  ---
+
+
+  ## Bug Reports and Feature Requests
+
+
+  If you find a bug in this app or have an idea for a new feature, please file
+  an issue at
+
+  https://github.com/truenas/apps
+x-portals:
+  - host: 0.0.0.0
+    name: Web UI
+    path: /
+    port: 30052
+    scheme: http

@@ -1,0 +1,143 @@
+services:
+  gluetun:
+    cap_add:
+      - NET_ADMIN
+    container_name: gluetun
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - VPN_SERVICE_PROVIDER=custom
+      - VPN_TYPE=wireguard
+      - TZ=Europe/Prague
+    image: qmcgaw/gluetun:v3.41.0
+    ports:
+      - mode: ingress
+        protocol: tcp
+        published: 30035
+        target: 30035
+      - mode: ingress
+        protocol: tcp
+        published: 51425
+        target: 51425
+      - mode: ingress
+        protocol: udp
+        published: 51425
+        target: 51425
+    restart: unless-stopped
+    volumes:
+      - bind:
+          create_host_path: False
+        read_only: True
+        source: /mnt/apps/qbittorrent/qBittorrent/wg-mullvad-frankfurt.conf
+        target: /gluetun/wireguard/wg0.conf
+        type: bind
+  qbittorrent:
+    cap_drop:
+      - ALL
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4096M
+    environment:
+      GID: '568'
+      GROUP_ID: '568'
+      NVIDIA_VISIBLE_DEVICES: void
+      PGID: '568'
+      PUID: '568'
+      QBT_TORRENTING_PORT: '51425'
+      QBT_WEBUI_PORT: '30035'
+      TZ: Europe/Prague
+      UID: '568'
+      UMASK: '002'
+      UMASK_SET: '002'
+      USER_ID: '568'
+    group_add:
+      - 568
+    healthcheck:
+      interval: 30s
+      retries: 5
+      start_interval: 2s
+      start_period: 15s
+      test:
+        - CMD
+        - curl
+        - '--request'
+        - GET
+        - '--silent'
+        - '--output'
+        - /dev/null
+        - '--show-error'
+        - '--fail'
+        - http://127.0.0.1:30035/
+      timeout: 5s
+    image: ghcr.io/home-operations/qbittorrent:5.2.3
+    network_mode: service:gluetun
+    platform: linux/amd64
+    privileged: False
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges=true
+    stdin_open: False
+    tty: False
+    user: '568:568'
+    volumes:
+      - bind:
+          create_host_path: False
+          propagation: rprivate
+        read_only: False
+        source: /mnt/data-raidz1/arr-stack
+        target: /arr-stack
+        type: bind
+      - bind:
+          create_host_path: False
+          propagation: rprivate
+        read_only: False
+        source: /mnt/apps/qbittorrent-vpn
+        target: /config
+        type: bind
+volumes: {}
+x-action-required: False
+x-notes: >
+  # qBittorrent
+
+
+  ## Security
+
+
+  **Read the following security precautions to ensure that you wish to continue
+  using this application.**
+
+
+  ---
+
+
+  ### Container: [qbittorrent]
+
+
+  #### Running user/group(s)
+
+
+  - User: 568 - Group: 568 - Supplementary Groups: apps
+
+
+  ---
+
+
+  Default credentials are auto-generated and printed on the logs.
+
+
+  ## Bug Reports and Feature Requests
+
+
+  If you find a bug in this app or have an idea for a new feature, please file
+  an issue at https://github.com/truenas/apps
+x-portals:
+  - host: 0.0.0.0
+    name: Web UI
+    path: /
+    port: 30035
+    scheme: http
