@@ -1,0 +1,39 @@
+http:
+  middlewares:
+    badger:
+      plugin:
+        badger:
+          disableForwardAuth: true
+
+  routers:
+    # WebSocket router for Pangolin control plane / live updates
+    ws-router:
+      rule: "Host(`localhost`) && HeaderRegexp(`Upgrade`, `(?i)websocket`)"
+      service: api-service
+      priority: 100
+      entryPoints:
+        - web
+
+    # API router (handles /api/v1 paths)
+    api-router:
+      rule: "Host(`localhost`) && PathPrefix(`/api/v1`)"
+      service: api-service
+      entryPoints:
+        - web
+
+    # Next.js dashboard frontend (everything except /api/v1)
+    next-router:
+      rule: "Host(`localhost`) && !PathPrefix(`/api/v1`)"
+      service: next-service
+      entryPoints:
+        - web
+
+  services:
+    next-service:
+      loadBalancer:
+        servers:
+          - url: "http://pangolin:3002"
+    api-service:
+      loadBalancer:
+        servers:
+          - url: "http://pangolin:3000"

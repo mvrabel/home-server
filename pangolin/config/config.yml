@@ -1,0 +1,36 @@
+gerbil:
+  start_port: 51820
+  # Local machine LAN IP for testing Newt tunnels from TrueNAS (192.168.0.246).
+  # Replace with your VPS public IP or Pangolin domain when moving to a VPS.
+  base_endpoint: "192.168.0.165"
+
+app:
+  # Local HTTP URL for testing. Replace with https://<your-pangolin-domain> on a VPS.
+  dashboard_url: "http://localhost:8080"
+  log_level: "info"
+  save_logs: false
+
+telemetry:
+  anonymous_usage: false
+
+domains:
+  domain1:
+    base_domain: "external.nanohadi.com"
+    prefer_wildcard_cert: false
+  domain2:
+    base_domain: "nanohadi.com"
+    prefer_wildcard_cert: false
+
+server:
+  secret: "45f49f13e655a14b6dd6063b59dd753c8c613c5dbf0f72219b2bf31e0cd8eba6"
+  cors:
+    origins: ["http://localhost:8080"]
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH"]
+    allowed_headers: ["X-CSRF-Token", "Content-Type"]
+    credentials: false
+
+flags:
+  require_email_verification: false
+  disable_signup_without_invite: true
+  disable_user_create_org: false
+  allow_raw_resources: true
